@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Order Form Toko MDP 3</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f2f5; padding: 20px; max-width: 600px; margin: 0 auto; color: #333; }
+        .container { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #2c3e50; margin-bottom: 5px; }
+        p.subtitle { text-align: center; color: #7f8c8d; margin-bottom: 25px; font-size: 0.9em; }
+        
+        /* Styling Item Produk */
+        .product-row { 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: flex-start; 
+            border-bottom: 1px solid #eee; 
+            padding: 15px 0; 
+        }
+        .product-info { flex: 2; padding-right: 10px; }
+        .product-name { font-weight: bold; font-size: 1rem; display: block; }
+        .product-price { color: #666; font-size: 0.9rem; }
+        
+        .product-action { flex: 1; text-align: right; display: flex; flex-direction: column; align-items: flex-end; }
+        
+        /* Input Qty */
+        input[type="number"] {
+            width: 60px;
+            padding: 8px;
+            text-align: center;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-size: 16px;
+            margin-bottom: 5px;
+        }
+
+        /* Subtotal per item */
+        .item-subtotal {
+            font-size: 0.85rem;
+            color: #2980b9;
+            font-weight: bold;
+            display: block;
+            min-height: 20px; /* Menjaga layout tidak lompat */
+        }
+
+        /* Area Total & Form */
+        .total-section {
+            background-color: #e8f6f3;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+            border: 1px solid #d1f2eb;
+        }
+        .grand-total {
+            font-size: 1.5rem;
+            font-weight: bold;
+            text-align: right;
+            color: #27ae60;
+        }
+        
+        .form-group { margin-top: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: 600; }
+        input[type="text"], input[type="tel"] { width: 100%; padding: 12px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 6px; }
+        
+        .btn-checkout { 
+            width: 100%; 
+            background-color: #25D366; 
+            color: white; 
+            border: none; 
+            padding: 15px; 
+            font-size: 18px; 
+            font-weight: bold; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            margin-top: 20px;
+            transition: background 0.3s;
+        }
+        .btn-checkout:hover { background-color: #128C7E; }
+        
+        .loading {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.8);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            font-weight: bold;
+            z-index: 999;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Toko MDP 3</h1>
+    <p class="subtitle">Isi jumlah (Qty) pada barang yang ingin dibeli</p>
+
+    <div id="productList"></div>
+
+    <div class="total-section">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span>Total Pembayaran:</span>
+            <span class="grand-total" id="grandTotal">Rp 0</span>
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label>Nama Pemesan:</label>
+        <input type="text" id="nama" placeholder="Masukkan Nama Anda">
+    </div>
+    <div class="form-group">
+        <label>Nomor HP/WA:</label>
+        <input type="tel" id="nomor" placeholder="Contoh: 08123456789">
+    </div>
+
+    <button class="btn-checkout" onclick="prosesPesanan()">Pesan Sekarang via WA</button>
+</div>
+
+<div class="loading" id="loadingScreen">
+    <div style="font-size: 40px;">⏳</div>
+    <p>Sedang mengirim pesanan...</p>
+</div>
+
+<script>
+    // --- KONFIGURASI ---
+    // GANTI LINK DI BAWAH DENGAN URL WEB APP GOOGLE SCRIPT ANDA
+    const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzwcrKy-9O_kJg0a0RcAms1B2bwrMI2twiIpF7R9YeG5o_2twfINJiDdl_lY2KqomtC/exec'; 
+    const NOMOR_WA_ADMIN = '628112745876';
+
+    // Data Produk
+    const products = [
+        { id: 1, name: "Susu Carnation (Kecil)", price: 10000 },
+        { id: 2, name: "Susu Bendera", price: 10000 },
+        { id: 3, name: "Susu Carnation (Besar)", price: 12000 },
+        { id: 4, name: "Gula Pasir 1 Kg", price: 15000 },
+        { id: 5, name: "Gula Pasir 0.5 Kg", price: 9000 },
+        { id: 6, name: "Terigu Cap Segitiga Biru 1 Kg", price: 14000 }
+    ];
+
+    // Format Rupiah
+    const formatRupiah = (angka) => {
+        return 'Rp ' + angka.toLocaleString('id-ID');
+    };
+
+    // Render Produk saat halaman dibuka
+    const productListEl = document.getElementById('productList');
+    
+    products.forEach(p => {
+        productListEl.innerHTML += `
+            <div class="product-row">
+                <div class="product-info">
+                    <span class="product-name">${p.name}</span>
+                    <span class="product-price">Harga: ${formatRupiah(p.price)}</span>
+                </div>
+                <div class="product-action">
+                    <input type="number" min="0" value="" placeholder="0" 
+                           id="qty-${p.id}" 
+                           oninput="hitungSubtotal(${p.id}, ${p.price})"
+                           onkeypress="return event.charCode >= 48 && event.charCode <= 57">
+                    <span class="item-subtotal" id="subtotal-${p.id}"></span>
+                </div>
+            </div>
+        `;
+    });
+
+    // Fungsi Hitung Real-time per item dan Grand Total
+    function hitungSubtotal(id, price) {
+        const qtyInput = document.getElementById(`qty-${id}`);
+        const subtotalEl = document.getElementById(`subtotal-${id}`);
+        let qty = parseInt(qtyInput.value);
+
+        // Validasi: Jika kosong atau minus, anggap 0
+        if (isNaN(qty) || qty < 0) qty = 0;
+
+        const subtotal = qty * price;
+
+        // Tampilkan subtotal jika ada qty, jika 0 kosongkan text agar bersih
+        if (qty > 0) {
+            subtotalEl.innerText = `= ${formatRupiah(subtotal)}`;
+            qtyInput.style.borderColor = "#27ae60"; // Highlight hijau jika diisi
+            qtyInput.style.backgroundColor = "#f0fff4";
+        } else {
+            subtotalEl.innerText = "";
+            qtyInput.style.borderColor = "#ccc";
+            qtyInput.style.backgroundColor = "white";
+        }
+
+        hitungGrandTotal();
+    }
+
+    // Fungsi Menjumlahkan Semua
+    function hitungGrandTotal() {
+        let total = 0;
+        products.forEach(p => {
+            let qty = parseInt(document.getElementById(`qty-${p.id}`).value);
+            if (isNaN(qty) || qty < 0) qty = 0;
+            total += (qty * p.price);
+        });
+
+        document.getElementById('grandTotal').innerText = formatRupiah(total);
+        return total;
+    }
+
+    // Fungsi Kirim Pesanan
+    function prosesPesanan() {
+        const nama = document.getElementById('nama').value;
+        const nomor = document.getElementById('nomor').value;
+        const totalBelanja = hitungGrandTotal();
+
+        // Validasi
+        if (!nama || !nomor) {
+            alert("Harap isi Nama dan Nomor HP/WA Anda.");
+            return;
+        }
+        if (totalBelanja === 0) {
+            alert("Keranjang masih kosong. Silahkan isi jumlah barang yang ingin dibeli.");
+            return;
+        }
+
+        document.getElementById('loadingScreen').style.display = 'flex';
+
+        // Kumpulkan Data Pesanan (Hanya yang Qty > 0)
+        let cartItems = [];
+        let detailPesananText = "";
+        let waMessage = `Halo Toko MDP 3,%0A%0ASaya ingin memesan orderan:%0A`;
+
+        products.forEach(p => {
+            let qty = parseInt(document.getElementById(`qty-${p.id}`).value);
+            if (qty > 0) {
+                let subtotal = qty * p.price;
+                cartItems.push(`${qty}x ${p.name}`); // Format untuk Google Sheet
+                waMessage += `- ${qty}x ${p.name} (@${p.price/1000}k) = ${formatRupiah(subtotal)}%0A`; // Format WA
+            }
+        });
+
+        waMessage += `%0A*Total Harga: ${formatRupiah(totalBelanja)}*%0A`;
+        waMessage += `%0AData Pemesan:%0ANama: ${nama}%0ANo HP: ${nomor}%0A%0ATerima Kasih.`;
+
+        // Siapkan Data untuk Google Sheet
+        const formData = new FormData();
+        formData.append('Nama Pemesan', nama);
+        formData.append('No HP', nomor);
+        formData.append('Detail Pesanan', cartItems.join(', '));
+        formData.append('Total Harga', totalBelanja);
+
+        // 1. Kirim ke Google Sheet
+        fetch(GOOGLE_SCRIPT_URL, { method: 'POST', body: formData })
+            .then(response => {
+                // 2. Jika sukses simpan data, Buka WhatsApp
+                window.open(`https://wa.me/${NOMOR_WA_ADMIN}?text=${waMessage}`, '_blank');
+                document.getElementById('loadingScreen').style.display = 'none';
+                
+                // Opsional: Reset form setelah order
+                // location.reload(); 
+            })
+            .catch(error => {
+                alert("Terjadi kesalahan koneksi internet.");
+                document.getElementById('loadingScreen').style.display = 'none';
+                console.error('Error:', error);
+            });
+    }
+</script>
+
+</body>
+</html>
